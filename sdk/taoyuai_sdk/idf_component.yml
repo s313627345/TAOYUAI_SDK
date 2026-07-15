@@ -1,0 +1,24 @@
+## IDF Component Manager Manifest File
+description: TaoYuAI Voice SDK - AI voice assistant SDK for ESP32-S3
+version: "1.0.0"
+license: "Proprietary"
+
+files:
+  include:
+    - "lib/**/*.a"
+
+dependencies:
+  idf:
+    version: ">=5.0.0"
+  78/esp-opus:
+    version: ^1.0.5
+    public: true
+  78/esp-opus-encoder:
+    version: ^2.4.1
+    public: true
+  espressif/cjson:
+    version: ^1.7.19
+    public: true
+  espressif/esp-sr:
+    version: '*'
+    public: true

@@ -1,0 +1,96 @@
+#ifndef TAOYUAI_SDK_EVENTS_H
+#define TAOYUAI_SDK_EVENTS_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * @brief SDK 生命周期事件 ID
+ */
+typedef enum {
+    // ===== 生命周期事件 =====
+    TAOYUAI_EVENT_BOOTSTRAP_STARTED,        // SDK 启动序列开始
+    TAOYUAI_EVENT_NETWORK_READY,            // 网络已就绪（WiFi 或 4G）
+    TAOYUAI_EVENT_WEBSOCKET_CONNECTED,      // WebSocket 已连接
+    TAOYUAI_EVENT_WEBSOCKET_DISCONNECTED,   // WebSocket 断开
+    TAOYUAI_EVENT_AFE_READY,                // AFE 已就绪
+    TAOYUAI_EVENT_AFE_FAILED,               // AFE 启动失败（回退到常开监听）
+
+    // ===== 语音事件 =====
+    TAOYUAI_EVENT_WAKE_WORD_DETECTED,       // 唤醒词命中
+    TAOYUAI_EVENT_LISTENING_STARTED,        // 进入监听状态
+    TAOYUAI_EVENT_LISTENING_TIMEOUT,        // 唤醒后等待说话超时
+    TAOYUAI_EVENT_SPEECH_DETECTED,          // 检测到人声
+    TAOYUAI_EVENT_SPEECH_ENDED,             // 语音结束（VAD确认静音）
+
+    // ===== 对话事件 =====
+    TAOYUAI_EVENT_DIALOG_STARTED,           // 进入对话状态
+    TAOYUAI_EVENT_RECOGNIZED_TEXT,          // 收到识别文本（ASR结果）
+    TAOYUAI_EVENT_CHAT_MESSAGE,             // 收到 AI 回复文本
+    TAOYUAI_EVENT_PLAYBACK_STARTED,         // TTS 开始播放
+    TAOYUAI_EVENT_PLAYBACK_FINISHED,        // TTS 播放结束
+    TAOYUAI_EVENT_DIALOG_CANCELLED,         // 会话被取消
+    TAOYUAI_EVENT_DIALOG_ENDED,             // 会话正常结束
+
+    // ===== BLE 事件 =====
+    TAOYUAI_EVENT_BLE_CREDENTIALS_RECEIVED, // BLE 收到配网信息
+    TAOYUAI_EVENT_BLE_BIND_CONFIRMED,       // BLE 绑定成功
+    TAOYUAI_EVENT_BLE_BIND_FAILED,          // BLE 绑定失败
+
+    // ===== WiFi 事件 =====
+    TAOYUAI_EVENT_WIFI_CONNECTING,
+    TAOYUAI_EVENT_WIFI_CONNECTED,
+    TAOYUAI_EVENT_WIFI_FAILED,
+    TAOYUAI_EVENT_WIFI_DISCONNECTED,
+
+    // ===== 错误 =====
+    TAOYUAI_EVENT_ERROR,                    // SDK 内部错误
+    TAOYUAI_EVENT_FATAL,                    // 致命错误（需要重启）
+} taoyuai_sdk_event_id_t;
+
+/**
+ * @brief 事件数据结构
+ */
+typedef struct {
+    taoyuai_sdk_event_id_t event_id;
+    union {
+        struct {
+            const char *text;
+            size_t      text_len;
+        } recognized_text;
+
+        struct {
+            const char *text;
+            size_t      text_len;
+        } chat_message;
+
+        struct {
+            const char *message;
+        } error;
+
+        struct {
+            const char *ssid;
+        } wifi_credentials;
+    } data;
+} taoyuai_sdk_event_t;
+
+/**
+ * @brief 事件回调函数指针
+ *
+ * @param event    事件数据指针（回调内可读，回调结束后失效）
+ * @param user_ctx 用户注册时传入的上下文指针
+ *
+ * @note 回调在 SDK 内部事件任务上下文执行，不应做阻塞操作
+ *       （如文件 I/O、长延时）。建议通过队列将耗时的响应转发到用户自己的任务。
+ */
+typedef void (*taoyuai_sdk_event_cb_t)(const taoyuai_sdk_event_t *event,
+                                       void *user_ctx);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // TAOYUAI_SDK_EVENTS_H

@@ -1,0 +1,60 @@
+menu "TaoYuAI Voice SDK Configuration"
+
+    config TAOYUAI_SDK_BLE_PROVISIONING
+        bool "Enable BLE provisioning"
+        default y
+        help
+            Enable BLE provisioning for initial Wi-Fi setup.
+            Disable if network is configured by other means.
+
+    config TAOYUAI_SDK_WAKE_WORD_ENABLED
+        bool "Enable wake word detection (AFE/WakeNet)"
+        default y
+        help
+            Enable WakeNet for wake word detection.
+            Disable for push-to-talk only mode.
+
+    config TAOYUAI_SDK_DEFAULT_NETWORK_MODE
+        int "Default network mode"
+        default 0
+        range 0 1
+        help
+            0 = Wi-Fi mode
+            1 = 4G mode
+
+    config TAOYUAI_SDK_AFE_WAKE_TIMEOUT_MS
+        int "Wake word listen timeout (ms)"
+        default 5000
+        range 1000 30000
+        help
+            How long to wait for user speech after wake word detection.
+
+    config TAOYUAI_SDK_AFE_SPEECH_CONFIRM_MS
+        int "Speech confirmation window (ms)"
+        default 300
+        range 100 1000
+        help
+            How long VAD must detect speech before confirming.
+
+    config TAOYUAI_SDK_AFE_SILENCE_CONFIRM_MS
+        int "Silence confirmation window (ms)"
+        default 700
+        range 100 3000
+        help
+            How long VAD must detect silence before ending speech.
+
+    config TAOYUAI_SDK_WEBSOCKET_HEARTBEAT_SEC
+        int "WebSocket heartbeat interval (seconds)"
+        default 0
+        range 0 300
+        help
+            Set to 0 to disable heartbeat.
+
+    config TAOYUAI_SDK_LOG_LEVEL
+        int "SDK log level"
+        default 3
+        range 0 5
+        help
+            0=None, 1=Error, 2=Warn, 3=Info, 4=Debug, 5=Verbose
+
+endmenu
