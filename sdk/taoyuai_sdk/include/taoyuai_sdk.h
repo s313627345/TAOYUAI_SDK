@@ -23,7 +23,8 @@ extern "C" {
  *   2. 初始化 Wi-Fi 管理器 / NVS
  *   3. 根据配置决定是否启动 BLE 配网
  *   4. 初始化 I2S 音频（麦克风 + 扬声器）
- *   5. 启动下行音频解码任务（audio_opus_task）
+ *   5. 挂载 LittleFS（storage）并启动 PCM 提示音播放任务
+ *   6. 启动下行音频解码任务（audio_opus_task）
  * 不阻塞等待网络连接。
  *
  * @param cfg 配置指针，不可为 NULL。SDK 内部深拷贝。
@@ -118,6 +119,17 @@ void taoyuai_sdk_stop_playback(void);
  * @brief 暂停/恢复播放
  */
 void taoyuai_sdk_toggle_pause(void);
+
+/**
+ * @brief 异步播放 LittleFS 中的原始 PCM 提示音。
+ *
+ * SDK 初始化时会自动挂载标签为 storage、挂载点为 /littlefs 的 LittleFS 分区。
+ * filename 可为相对路径（如 "prompt/power_on.pcm"），也可为以 / 开头的绝对路径。
+ * 该函数只投递播放请求，可安全地从 SDK 事件回调调用。
+ *
+ * @return ESP_OK 已加入播放队列；ESP_ERR_TIMEOUT 队列已满；其他值表示参数或初始化错误。
+ */
+esp_err_t taoyuai_sdk_play_pcm(const char *filename);
 
 // ============================================================
 //  对话控制

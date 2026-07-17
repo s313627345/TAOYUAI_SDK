@@ -5,7 +5,7 @@
 idf_component_register(
     INCLUDE_DIRS include
     REQUIRES driver esp_netif esp_timer nvs_flash esp_event esp_wifi bt
-              78__esp-opus 78__esp-opus-encoder espressif__cjson espressif__esp-sr
+              78__esp-opus 78__esp-opus-encoder espressif__cjson espressif__esp-sr joltwallet__littlefs
 )
 
 add_prebuilt_library(taoyuai_sdk_prebuilt "${CMAKE_CURRENT_SOURCE_DIR}/lib/libtaoyuai_sdk.a"

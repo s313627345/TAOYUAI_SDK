@@ -22,3 +22,6 @@ dependencies:
   espressif/esp-sr:
     version: '*'
     public: true
+  joltwallet/littlefs:     
+    version: '*'
+    public: true

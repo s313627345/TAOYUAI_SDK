@@ -1,10 +1,10 @@
 # TaoYuAI SDK 接入文档
 
-> 版本：1.0.0 | 适用平台：ESP32-S3 + ESP-IDF v5.5
+> 版本：1.0.1 | 适用平台：ESP32-S3 + ESP-IDF v5.5
 
 ## 一、概述
 
-TaoYuAI SDK 封装了 AI 语音对话核心能力，包括：Wi-Fi/4G 双模联网、BLE 蓝牙配网、WebSocket 长连接、回声消除 (AEC)、唤醒词检测 (WakeNet)、语音活动检测 (VAD)、Opus 音频编解码。用户只需配置外设引脚并注册事件回调即可集成。
+TaoYuAI SDK 封装了 AI 语音对话核心能力，包括：Wi-Fi/4G 双模联网、BLE 蓝牙配网、WebSocket 长连接、回声消除 (AEC)、唤醒词检测 (WakeNet)、语音活动检测 (VAD)、Opus 音频编解码，以及 LittleFS 中 PCM 提示音的异步读取与播放。用户只需配置外设引脚、将 PCM 文件放入资源目录，并调用公开播放接口。
 
 ### 架构
 
@@ -12,7 +12,7 @@ TaoYuAI SDK 封装了 AI 语音对话核心能力，包括：Wi-Fi/4G 双模联�
 用户应用 (main.cpp)
   ├── taoyuai_sdk_init(&cfg)        # 传入引脚配置，启动 SDK
   ├── taoyuai_sdk_set_event_handler() # 注册事件回调
-  └── 事件回调处理                    # 播放提示音、更新 UI、待机管理
+  └── 事件回调处理                    # 调用 SDK 播放提示音、更新 UI、待机管理
         │
         ├── TAOYUAI_EVENT_NETWORK_READY       → 播放"网络已连接"
         ├── TAOYUAI_EVENT_WEBSOCKET_CONNECTED → 播放"服务器已连接"
@@ -27,7 +27,8 @@ SDK 内部 (sdk/taoyuai_sdk/src/)
   ├── WebSocket 协议栈
   ├── AFE (WakeNet + VAD + AEC)
   ├── Opus 编解码
-  └── I2S 音频驱动
+  ├── I2S 音频驱动
+  └── LittleFS 挂载 + PCM 提示音播放队列
 ```
 
 ---
@@ -48,9 +49,14 @@ set(EXTRA_COMPONENT_DIRS sdk/taoyuai_sdk)
 idf_component_register(
     SRCS "main.cpp"
     INCLUDE_DIRS "."
-    REQUIRES nvs_flash taoyuai_sdk
+    REQUIRES nvs_flash taoyuai_sdk joltwallet__littlefs
 )
+
+# 将 flash_data/ 打包到名为 storage 的 LittleFS 分区。
+littlefs_create_partition_image(storage ../flash_data FLASH_IN_PROJECT)
 ```
+
+`taoyuai_sdk` 已公开依赖 `joltwallet/littlefs`；应用仍需在 `REQUIRES` 中列出它，以便使用 `littlefs_create_partition_image()` 生成资源分区镜像。
 
 ### 2.2 Kconfig 配置
 
@@ -99,7 +105,22 @@ SDK 运行时通过 `esp_srmodel_init("model")` 从 `model` 分区加载唤醒�
 | `TAOYUAI_SDK_WEBSOCKET_HEARTBEAT_SEC` | 0 | WebSocket 心跳间隔 (0=禁用) |
 | `TAOYUAI_SDK_LOG_LEVEL` | 3 | SDK 日志级别 (0-5) |
 
-### 2.3 分区表配置
+### 2.3 LittleFS 配置（提示音必需）
+
+SDK 在 `taoyuai_sdk_init()` 内自动挂载 LittleFS，固定使用：分区标签 `storage`、挂载点 `/littlefs`。应用层**不要**重复调用 `esp_vfs_littlefs_register()`，也不需要创建文件读取或音频播放任务。
+
+在 `idf.py menuconfig` 中确认以下 LittleFS 配置：
+
+| 路径 | 选项 | 建议值 | 原因 |
+|------|------|:---:|------|
+| `LittleFS` | `Maximum Number of Partitions` | ≥ 1（默认 3） | SDK 需要挂载 `storage` 分区 |
+| `LittleFS` | `LITTLEFS logical page size` | 256 | 与常见 ESP32 flash 页大小一致 |
+| `LittleFS` | `Maximum object name length including NULL terminator` | ≥ 64 | 支持 `prompt/power_on.pcm` 等文件名 |
+| `LittleFS` | `Cache Size` | 512 | 默认值即可；必须是读/写尺寸的倍数 |
+
+保持 LittleFS 的页面、读写和缓存参数与生成镜像时的工程配置一致；修改后必须重新执行构建，以重新生成 `storage` 分区镜像。
+
+### 2.4 分区表配置
 
 SDK 依赖 NimBLE、esp-sr（唤醒词模型）、Opus、esp-dsp 等大量组件，编译后的固件约 **1.8MB**，远超 ESP-IDF 默认 `partitions_singleapp.csv` 的 **1MB** factory 分区。首次构建必须将分区表切换为大容量自定义配置。
 
@@ -129,7 +150,7 @@ storage,  data, littlefs, ,       3M,
 
 > **注意**：`model` 分区必须是 **SPIFFS**（SubType `spiffs`），SDK 通过 `esp_srmodel_init("model")` 从该分区加载唤醒词模型。`storage` 分区使用 LittleFS，大小可按实际提示音文件调整。
 
-### 2.4 最小示例
+### 2.5 最小示例
 
 ```c
 #include "taoyuai_sdk.h"
@@ -139,6 +160,8 @@ static void on_sdk_event(const taoyuai_sdk_event_t *event, void *user_ctx)
     switch (event->event_id) {
     case TAOYUAI_EVENT_WAKE_WORD_DETECTED:
         ESP_LOGI("APP", "唤醒词命中");
+        // 只提供 LittleFS 内的相对文件名；SDK 在内部异步读取并播放。
+        taoyuai_sdk_play_pcm("prompt/wakeup.pcm");
         break;
     case TAOYUAI_EVENT_RECOGNIZED_TEXT:
         ESP_LOGI("APP", "ASR: %.*s",
@@ -180,6 +203,7 @@ void app_main(void)
 typedef struct {
     taoyuai_sdk_mic_pins_t  mic_pins;        // I2S 麦克风引脚
     taoyuai_sdk_spk_pins_t  spk_pins;        // I2S 扬声器引脚
+    taoyuai_sdk_4g_pins_t   pins_4g;         // 4G 模组 UART 引脚
     int                     default_volume;  // 初始音量 0-100，默认 30
 } taoyuai_sdk_config_t;
 ```
@@ -196,6 +220,8 @@ typedef struct {
 | 扬声器 (MAX98357) | `pin_lrc` | GPIO 16 | I2S LRCK |
 | | `pin_bclk` | GPIO 15 | I2S BCLK |
 | | `pin_din` | GPIO 7 | I2S DIN |
+| 4G 模组 UART | `tx_4g` | GPIO 1 | SDK → 4G 模组 RX |
+| | `rx_4g` | GPIO 2 | 4G 模组 TX → SDK |
 
 ### 3.3 使用默认配置
 
@@ -210,6 +236,8 @@ taoyuai_sdk_init(&cfg);
 taoyuai_sdk_config_t cfg = TAOYUAI_SDK_DEFAULT_CONFIG();
 cfg.mic_pins.pin_ws   = 10;   // 适配自定义硬件
 cfg.spk_pins.pin_lrc  = 20;
+cfg.pins_4g.tx_4g     = 1;
+cfg.pins_4g.rx_4g     = 2;
 cfg.default_volume     = 50;   // 初始音量 50%
 taoyuai_sdk_init(&cfg);
 ```
@@ -361,6 +389,24 @@ void taoyuai_sdk_stop_playback(void);        // 强制停止当前 TTS 播放
 void taoyuai_sdk_toggle_pause(void);         // 暂停/恢复播放
 ```
 
+#### LittleFS PCM 提示音
+
+```c
+esp_err_t taoyuai_sdk_play_pcm(const char *filename);
+```
+
+向 SDK 的提示音队列加入一个 PCM 文件。传相对路径时会自动以 `/littlefs/` 为前缀：
+
+```c
+// 推荐：文件位于 flash_data/prompt/power_on.pcm
+taoyuai_sdk_play_pcm("prompt/power_on.pcm");
+
+// 也支持完整挂载路径
+taoyuai_sdk_play_pcm("/littlefs/prompt/power_on.pcm");
+```
+
+函数不执行文件 I/O，因而可以从事件回调中调用。返回 `ESP_ERR_TIMEOUT` 表示 5 项播放队列已满；可稍后重试。SDK 只支持原始 PCM，文件需为 **16-bit、单声道、小端序**，采样率必须与目标硬件的提示音播放配置一致。
+
 ---
 
 ### 5.4 对话控制
@@ -412,9 +458,9 @@ esp_err_t taoyuai_sdk_restart(void);
 
 ## 六、提示音资源
 
-SDK 不包含提示音文件，用户需自行准备 PCM 音频放入 `flash_data/` 目录，构建系统会自动打包到 `storage`（LittleFS）分区。
+SDK 不包含提示音文件。用户只需将 PCM 文件放入应用的 `flash_data/` 目录，构建系统会自动将其打包到 `storage`（LittleFS）分区；运行时通过 `taoyuai_sdk_play_pcm()` 填写相对文件名即可。无需包含 `esp_littlefs.h`、`littlefs_pcm.h`，也无需自行解码、读取或调用 I2S。
 
-**格式要求**：16kHz / mono / 16-bit PCM
+**格式要求**：16-bit / mono / little-endian PCM；采样率需与设备提示音播放配置匹配。
 
 **推荐目录结构**：
 
@@ -441,4 +487,3 @@ flash_data/
 2. **首次上电**：如果没有 BLE 绑定记录，设备会自动进入 BLE 配网模式，等待手机 App 配网。配网成功后自动保存 WiFi 凭据并跳过后续的 BLE 流程。
 
 3. **唤醒延迟**：SDK 已内置唤醒后快速进入监听的优化（跳过 VAD 静音确认），唤醒词命中到可对话约 1.1s。
-
