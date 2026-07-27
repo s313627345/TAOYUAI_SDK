@@ -2,7 +2,7 @@
 #define TAOYUAI_SDK_EVENTS_H
 
 #include <stddef.h>
-
+#include "esp_err.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -46,6 +46,18 @@ typedef enum {
     TAOYUAI_EVENT_WIFI_FAILED,
     TAOYUAI_EVENT_WIFI_DISCONNECTED,
 
+    // ===== OTA 事件 =====
+    TAOYUAI_EVENT_OTA_CHECK_STARTED,        // OTA 开始检查（调用设备鉴权接口）
+    TAOYUAI_EVENT_OTA_UP_TO_DATE,           // 当前固件已经是最新版本
+    TAOYUAI_EVENT_OTA_UPDATE_AVAILABLE,     // 发现新版本
+    TAOYUAI_EVENT_OTA_DOWNLOAD_STARTED,     // 开始下载新固件
+    TAOYUAI_EVENT_OTA_PROGRESS,             // 下载进度更新
+    TAOYUAI_EVENT_OTA_VERIFYING,            // 固件下载完成，正在校验
+    TAOYUAI_EVENT_OTA_READY_TO_REBOOT,      // OTA 成功，等待或准备重启
+    TAOYUAI_EVENT_OTA_FAILED,               // OTA 失败
+    TAOYUAI_EVENT_OTA_ROLLED_BACK,          // 新固件启动失败后已回滚
+    TAOYUAI_EVENT_LICENSE_UNAUTHORIZED,     // 设备未授权（鉴权失败，SDK 已主动锁定）
+
     // ===== 错误 =====
     TAOYUAI_EVENT_ERROR,                    // SDK 内部错误
     TAOYUAI_EVENT_FATAL,                    // 致命错误（需要重启）
@@ -74,6 +86,14 @@ typedef struct {
         struct {
             const char *ssid;
         } wifi_credentials;
+
+        struct {
+            int current_version;      // 当前固件 version_code
+            int target_version;       // manifest 中的新固件 version_code
+            int progress;             // 下载进度，0-100；非进度事件可为 -1
+            esp_err_t error_code;     // 失败时的 ESP-IDF 错误码；成功时为 ESP_OK
+            char version_name[32];    // 新版本名称，例如 "1.0.2"
+        } ota;
     } data;
 } taoyuai_sdk_event_t;
 

@@ -228,6 +228,97 @@ void taoyuai_sdk_get_aec_reference(int16_t *out, size_t sample_count);
  */
 bool taoyuai_sdk_is_audio_output_active(void);
 
+// ============================================================
+//  OTA 升级控制（淘鱼授权平台）
+// ============================================================
+
+/**
+ * @brief 写入/更新企业许可证凭据
+ *
+ * 将企业序列号和密钥持久化到 NVS。写入后立即生效，下次鉴权将使用新凭据。
+ * 可单独传递 serial 或 secret，NULL 表示不修改对应字段。
+ *
+ * 典型用法：
+ *   1. 工厂烧录时通过串口命令行写入
+ *   2. BLE 配网时由手机 App 动态下发
+ *
+ * @param serial  企业序列号（如 "ENT-A515C4CDA76FB14D"），NULL 不修改
+ * @param secret  密钥，NULL 不修改
+ *
+ * @return ESP_OK 写入成功
+ * @return ESP_ERR_NOT_SUPPORTED OTA 未启用
+ * @return ESP_ERR_NO_MEM NVS 空间不足
+ */
+esp_err_t taoyuai_sdk_ota_set_license(const char *serial, const char *secret);
+
+/**
+ * @brief 查询设备是否已通过许可证鉴权
+ *
+ * 仅在开机鉴权完成后返回有效结果。鉴权完成前返回 false。
+ *
+ * @return true 设备已授权，AI 功能可用
+ * @return false 鉴权未完成或设备未授权
+ */
+bool taoyuai_sdk_ota_is_authorized(void);
+
+/**
+ * @brief 获取当前固件版本号（NVS 持久化的有效版本）
+ *
+ * 返回的值来自 NVS，在 OTA 升级成功后自动更新。
+ * 该值用于版本比对，保证「只升不降」。
+ *
+ * @return 固件版本号（首次开机未升级过时等于 Kconfig 默认值）
+ */
+int taoyuai_sdk_get_firmware_version(void);
+
+/**
+ * @brief 异步检查 OTA 更新（手动触发）
+ *
+ * SDK 会在后台任务中调用设备鉴权接口，根据返回的 firmware.version
+ * 判断当前固件是否需要升级。不会下载固件。
+ *
+ * 用户层一般不需要主动调用；如果开启了自动 OTA，SDK 会在网络就绪后自动检查。
+ *
+ * @return ESP_OK 已提交检查任务；
+ *         ESP_ERR_INVALID_STATE SDK 未初始化或 OTA 正在运行；
+ *         ESP_ERR_NOT_SUPPORTED 当前网络模式不支持 OTA；
+ *         其他错误码表示任务创建失败。
+ */
+esp_err_t taoyuai_sdk_ota_check_async(void);
+
+/**
+ * @brief 异步启动 OTA 升级（手动触发）
+ *
+ * SDK 会在后台任务中完成设备鉴权、版本判断、固件下载、分区写入和校验。
+ * 用户层只需要监听 OTA 事件显示进度、成功或失败。
+ *
+ * @return ESP_OK 已提交升级任务；
+ *         ESP_ERR_INVALID_STATE SDK 未初始化或 OTA 正在运行；
+ *         ESP_ERR_NOT_SUPPORTED 当前网络模式不支持 OTA；
+ *         其他错误码表示任务创建失败。
+ */
+esp_err_t taoyuai_sdk_ota_start_async(void);
+
+/**
+ * @brief 请求取消 OTA
+ *
+ * 该接口只设置取消标志。是否能立即取消取决于当前 OTA 阶段：
+ * 鉴权请求阶段和下载早期可以尽快退出；Flash 写入和启动分区切换阶段不保证立即中断。
+ *
+ * @return ESP_OK 已设置取消请求；
+ *         ESP_ERR_INVALID_STATE 当前没有 OTA 任务。
+ */
+esp_err_t taoyuai_sdk_ota_cancel(void);
+
+/**
+ * @brief 查询 OTA 是否正在运行
+ *
+ * 用户层可用它来禁用升级按钮、禁止切网或避免重复触发升级。
+ *
+ * @return true OTA 正在检查或升级。
+ */
+bool taoyuai_sdk_ota_is_busy(void);
+
 #ifdef __cplusplus
 }
 #endif

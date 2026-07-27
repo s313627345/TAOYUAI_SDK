@@ -24,8 +24,8 @@ menu "TaoYuAI Voice SDK Configuration"
 
     config TAOYUAI_SDK_AFE_WAKE_TIMEOUT_MS
         int "Wake word listen timeout (ms)"
-        default 5000
-        range 1000 30000
+        default 60000
+        range 1000 120000
         help
             How long to wait for user speech after wake word detection.
 
@@ -56,5 +56,83 @@ menu "TaoYuAI Voice SDK Configuration"
         range 0 5
         help
             0=None, 1=Error, 2=Warn, 3=Info, 4=Debug, 5=Verbose
+
+    config TAOYUAI_SDK_OTA_ENABLED
+        bool "Enable OTA updates"
+        default y
+        help
+            Enable SDK-managed OTA updates via the TaoYu license platform.
+
+    config TAOYUAI_SDK_OTA_AUTO_CHECK_ON_BOOT
+        bool "Automatically check OTA after startup"
+        depends on TAOYUAI_SDK_OTA_ENABLED
+        default y
+        help
+            Automatically call the license auth API once after the network
+            becomes ready. If a newer firmware version is returned, the
+            SDK downloads and installs it automatically.
+
+    config TAOYUAI_SDK_OTA_AUTO_REBOOT
+        bool "Automatically reboot after OTA success"
+        depends on TAOYUAI_SDK_OTA_ENABLED
+        default y
+        help
+            Automatically reboot after the new firmware has been downloaded,
+            verified and selected as the next boot partition.
+
+    config TAOYUAI_SDK_FIRMWARE_VERSION_CODE
+        int "Firmware version code"
+        depends on TAOYUAI_SDK_OTA_ENABLED
+        default 100
+        range 1 2147483647
+        help
+            Monotonically increasing firmware version number.
+            Increment this value for every released firmware image.
+
+    config TAOYUAI_SDK_LICENSE_AUTH_URL
+        string "License device auth URL"
+        depends on TAOYUAI_SDK_OTA_ENABLED
+        default "https://license.taoyuer.com/api/v1/device/auth/"
+        help
+            POST endpoint for device authentication and firmware check.
+            The SDK sends {serial, secret, mac} and receives auth status
+            plus firmware update info.
+
+    config TAOYUAI_SDK_LICENSE_SERIAL_DEFAULT
+        string "Default enterprise serial number"
+        depends on TAOYUAI_SDK_OTA_ENABLED
+        default "ENT-A515C4CDA76FB14D"
+        help
+            Default enterprise serial number. This value is used as a
+            fallback when NVS does not contain a serial number.
+            Can be overridden at runtime via taoyuai_sdk_ota_set_license().
+
+    config TAOYUAI_SDK_LICENSE_SECRET_DEFAULT
+        string "Default enterprise secret key"
+        depends on TAOYUAI_SDK_OTA_ENABLED
+        default "sk-h4D7nmSpiPn93bnV1mo6vOljVo3PwVi1"
+        help
+            Default enterprise secret key. This value is used as a
+            fallback when NVS does not contain a secret key.
+            Can be overridden at runtime via taoyuai_sdk_ota_set_license().
+
+    config TAOYUAI_SDK_OTA_TIMEOUT_SEC
+        int "OTA auth / Wi-Fi HTTP timeout (seconds)"
+        depends on TAOYUAI_SDK_OTA_ENABLED
+        default 60
+        range 10 300
+        help
+            Timeout for license authentication and Wi-Fi firmware HTTP requests.
+            4G OTA uses HTTPS Range requests and enforces a separate minimum
+            20-minute total timeout for large firmware images.
+
+    config TAOYUAI_SDK_OTA_REBOOT_DELAY_SEC
+        int "OTA reboot delay (seconds)"
+        depends on TAOYUAI_SDK_OTA_ENABLED && TAOYUAI_SDK_OTA_AUTO_REBOOT
+        default 3
+        range 1 30
+        help
+            Delay before rebooting after OTA success, allowing the application
+            to display or log the success event.
 
 endmenu
