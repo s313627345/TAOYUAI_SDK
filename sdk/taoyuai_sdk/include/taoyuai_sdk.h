@@ -171,6 +171,13 @@ esp_err_t taoyuai_sdk_ble_start(void);
 esp_err_t taoyuai_sdk_ble_stop(void);
 
 /**
+ * @brief 查询 BLE 配网是否正在运行（广播中）
+ *
+ * @return true BLE 配网正在运行，设备未绑定
+ */
+bool taoyuai_sdk_is_ble_provisioning(void);
+
+/**
  * @brief 清除 WiFi 凭据 + 绑定状态并重启
  *
  * 擦除 NVS 中的 WiFi 配置和 BLE 绑定标记后重启，
@@ -267,7 +274,7 @@ bool taoyuai_sdk_ota_is_authorized(void);
  * 返回的值来自 NVS，在 OTA 升级成功后自动更新。
  * 该值用于版本比对，保证「只升不降」。
  *
- * @return 固件版本号（首次开机未升级过时等于 Kconfig 默认值）
+ * @return 当前最终应用固件版本号（由 taoyuai_sdk_config_t 提供）
  */
 int taoyuai_sdk_get_firmware_version(void);
 

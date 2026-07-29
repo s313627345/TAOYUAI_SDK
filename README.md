@@ -8,7 +8,7 @@ TaoYuAI SDK 封装了 AI 语音对话核心能力，包括：Wi-Fi/4G 双模联�
 
 ### VAD 模型
 
-SDK 使用 **vadnet1_medium** 模型进行语音活动检测，相比旧版 WebRTC VAD 具有更高的准确度和抗噪能力。可通过 Kconfig 调整人声确认窗口和静音确认窗口。
+SDK 使用 **vadnet1_medium** 模型进行语音活动检测，相比旧版 WebRTC VAD 具有更高的准确度和抗噪能力。人声确认和静音确认窗口是预编译 SDK 的固定策略。
 
 ### OTA 固件升级
 
@@ -20,6 +20,7 @@ SDK 启动后**第一优先级**执行设备鉴权 + 固件检查。鉴权通过
 用户应用 (main.cpp)
   ├── taoyuai_sdk_init(&cfg)        # 传入引脚配置，启动 SDK
   ├── taoyuai_sdk_set_event_handler() # 注册事件回调
+  ├── taoyuai_sdk_is_ble_provisioning() # 检测蓝牙配网状态
   └── 事件回调处理                    # 调用 SDK 播放提示音、更新 UI、待机管理
         │
         ├── TAOYUAI_EVENT_NETWORK_READY       → 播放"网络已连接"
@@ -111,36 +112,16 @@ SDK 使用 `vadnet1_medium` 模型进行语音活动检测（VAD）。构建前�
 
 > **vadnet1_medium** 基于神经网络，相比传统 WebRTC VAD（`SR_VADN_WEBRTC`）具有更高的抗噪能力和更准确的人声/静音判断。SDK 的 AFE 模块依赖该模型进行唤醒后的人声检测和语音结束判定。
 
-**SDK 自身提供的 Kconfig 选项：**
+**SDK 固定策略与应用配置：**
 
-进入 `menuconfig` → **Component config → TaoYuAI Voice SDK Configuration** 可配置以下参数：
+预编译 SDK 将所有 `taoyuai_sdk_config_t` 默认字段暴露为 menuconfig：音频和 4G 引脚、默认音量、日志等级、最终固件版本号和可选的首次许可证。`TAOYUAI_SDK_DEFAULT_CONFIG()` 在应用侧读取这些值并传给预编译 SDK，因此修改后会生效。BLE、WakeNet、网络策略、AFE 时序和 OTA 策略仍固定在 SDK 内部。
 
-| 选项 | 默认值 | 说明 |
-|------|:---:|------|
-| `TAOYUAI_SDK_BLE_PROVISIONING` | y | 启用 BLE 配网 |
-| `TAOYUAI_SDK_WAKE_WORD_ENABLED` | y | 启用唤醒词检测 (WakeNet) |
-| `TAOYUAI_SDK_DEFAULT_NETWORK_MODE` | 0 | 默认网络模式 (0=Wi-Fi, 1=4G) |
-| `TAOYUAI_SDK_AFE_WAKE_TIMEOUT_MS` | 30000 | 唤醒后等待说话超时 (ms) |
-| `TAOYUAI_SDK_AFE_SPEECH_CONFIRM_MS` | 300 | VAD 人声确认窗口 (ms) |
-| `TAOYUAI_SDK_AFE_SILENCE_CONFIRM_MS` | 700 | VAD 静音确认窗口 (ms) |
-| `TAOYUAI_SDK_WEBSOCKET_HEARTBEAT_SEC` | 0 | WebSocket 心跳间隔 (0=禁用) |
-| `TAOYUAI_SDK_LOG_LEVEL` | 3 | SDK 日志级别 (0-5) |
+```c
+taoyuai_sdk_config_t cfg = TAOYUAI_SDK_DEFAULT_CONFIG();
+ESP_ERROR_CHECK(taoyuai_sdk_init(&cfg));
+```
 
-**OTA 相关选项：**
-
-| 选项 | 默认值 | 说明 |
-|------|:---:|------|
-| `TAOYUAI_SDK_OTA_ENABLED` | y | 启用 OTA 固件升级 |
-| `TAOYUAI_SDK_OTA_AUTO_CHECK_ON_BOOT` | y | 开机自动鉴权 + 检查更新 |
-| `TAOYUAI_SDK_OTA_AUTO_REBOOT` | y | 升级成功后自动重启 |
-| `TAOYUAI_SDK_FIRMWARE_VERSION_CODE` | 100 | 固件版本号（单调递增） |
-| `TAOYUAI_SDK_LICENSE_AUTH_URL` | `https://license.taoyuer.com/api/v1/device/auth/` | 设备鉴权接口 |
-| `TAOYUAI_SDK_LICENSE_SERIAL_DEFAULT` | `ENT-...` | 企业序列号（Kconfig 默认值） |
-| `TAOYUAI_SDK_LICENSE_SECRET_DEFAULT` | `sk-...` | 企业密钥（Kconfig 默认值） |
-| `TAOYUAI_SDK_OTA_TIMEOUT_SEC` | 60 | Wi-Fi 固件下载和设备鉴权的单次 HTTP 超时 (秒)；4G 大固件下载使用独立的最小总超时保护，见下文 |
-| `TAOYUAI_SDK_OTA_REBOOT_DELAY_SEC` | 3 | 升级成功后重启延迟 (秒) |
-
-> **企业凭据**：`LICENSE_SERIAL_DEFAULT` 和 `LICENSE_SECRET_DEFAULT` 是编译时的默认值。运行时可通过 `taoyuai_sdk_ota_set_license()` 写入 NVS，下次开机自动使用 NVS 中的值（覆盖 Kconfig 默认值），无需重刷固件。
+每次发布整机固件时，在 menuconfig 中递增 `Final firmware version code`。若要预置许可证，在同一页面填写许可证字段；NVS 中已有凭据时仍优先使用 NVS。不要将包含生产密钥的 `sdkconfig` 提交到版本控制。
 
 ### 2.3 LittleFS 配置（提示音必需）
 
@@ -197,6 +178,9 @@ storage,  data, littlefs,,        0x300000,
 
 ```c
 #include "taoyuai_sdk.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_log.h"
 
 static void on_sdk_event(const taoyuai_sdk_event_t *event, void *user_ctx)
 {
@@ -250,6 +234,16 @@ void app_main(void)
 
     // 3. 打印版本号（从 NVS 读取，OTA 升级后自动更新）
     ESP_LOGI("APP", "当前固件版本: v%d", taoyuai_sdk_get_firmware_version());
+
+    // 4. 播放上电提示音
+    taoyuai_sdk_play_pcm("prompt/power_on.pcm");
+
+    // 5. 检测 BLE 配网状态：蓝牙正在广播说明未绑定，进入配网模式
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    if (taoyuai_sdk_is_ble_provisioning()) {
+        ESP_LOGI("APP", "进入 BLE 配网模式");
+        taoyuai_sdk_play_pcm("prompt/provisioning.pcm");
+    }
 }
 ```
 
@@ -425,7 +419,7 @@ esp_err_t taoyuai_sdk_init(const taoyuai_sdk_config_t *cfg);
 1. 深拷贝用户配置，填充默认值
 2. 创建事件组、互斥锁、消息队列
 3. 初始化 Wi-Fi 管理器 / NVS / OTA 管理器
-4. 从 NVS 读取持久化的固件版本号
+4. 从初始化配置读取当前最终固件版本号
 5. 根据配置决定是否启动 BLE 配网
 6. 初始化 I2S 音频（麦克风 + 扬声器）
 7. 启动下行音频解码任务
@@ -448,6 +442,7 @@ const char *taoyuai_sdk_get_version(void);
 | `taoyuai_sdk_is_websocket_connected()` | `bool` | WebSocket 是否已连接 |
 | `taoyuai_sdk_is_afe_running()` | `bool` | 唤醒词引擎是否运行中 |
 | `taoyuai_sdk_is_network_ready()` | `bool` | 网络是否就绪 |
+| `taoyuai_sdk_is_ble_provisioning()` | `bool` | BLE 配网是否正在广播（未绑定） |
 | `taoyuai_sdk_get_network_mode()` | `taoyuai_sdk_network_mode_t` | 当前网络模式 |
 
 #### 会话状态枚举
@@ -513,6 +508,7 @@ bool taoyuai_sdk_send_json(const char *json_str);
 ```c
 esp_err_t taoyuai_sdk_ble_start(void);   // 手动启动 BLE 广播
 esp_err_t taoyuai_sdk_ble_stop(void);    // 停止 BLE 广播
+bool taoyuai_sdk_is_ble_provisioning(void); // 查询 BLE 是否正在广播（未绑定）
 ```
 
 ```c
@@ -555,13 +551,13 @@ SDK 的 OTA 使用**淘鱼授权平台**进行设备鉴权和固件管理。开�
 ═══ 阻塞等待 OTA 鉴权结果 ═══
   ├─ 未授权 → 锁定设备（停止 AFE），跳过 WebSocket 和 AFE 初始化
   ├─ 已最新 → 继续启动 WebSocket + AFE
-  └─ 有新固件 → 下载 → Flash 写入 → 镜像校验 → NVS 写版本号 → 自动重启
+  └─ 有新固件 → 下载 → Flash 写入 → 镜像校验 → 自动重启
 ```
 
 > **阻塞式设计**：鉴权完成前不会启动 WebSocket 和 AFE。这确保：
 > - 未授权设备不会发出提示音、不会接受唤醒词
 > - 有新固件时不会浪费时间初始化 AFE 和连接 WebSocket
-> - 版本号在下载成功后立即持久化到 NVS，重启后自动读取
+> - 重启后由新固件自身传入的 `firmware_version_code` 作为版本基准
 
 #### 5.7.2 下载链路与进度
 
@@ -576,24 +572,9 @@ SDK 的 OTA 使用**淘鱼授权平台**进行设备鉴权和固件管理。开�
 - **取消**：调用 `taoyuai_sdk_ota_cancel()` 后，Wi-Fi 会在下一次读取后停止；4G 会在当前
   分段完成后停止。两种路径都会放弃未完成 OTA 分区写入。
 
-#### 5.7.3 版本号持久化机制
+#### 5.7.3 版本号来源
 
-固件版本号存储在 NVS（`taoyu_lic` 命名空间，键名 `lic_ver`）中：
-
-```
-首次开机（NVS 空）:
-  写入 Kconfig 默认值 → lic_ver=100
-
-OTA 升级到 v101:
-  下载成功 → 写入 lic_ver=101 → 重启
-
-重启后:
-  从 NVS 读到 lic_ver=101
-  服务器 v100 → 100 ≤ 101(NVS) → 不下载（降级保护！）
-  服务器 v102 → 102 > 101(NVS) → 下载
-```
-
-此机制**天然防止降级**：即使服务器配置了更低版本号的固件，设备也不会回退。
+固件版本号由应用的 `cfg.firmware_version_code` 提供，代表当前正在运行的最终整机固件。每个 OTA 镜像都必须使用其自身的递增版本号构建；SDK 不会用历史 NVS 值覆盖它。
 
 #### 5.7.4 API
 
@@ -604,7 +585,7 @@ esp_err_t taoyuai_sdk_ota_set_license(const char *serial, const char *secret);
 
 ```c
 // 工厂烧录时一次性写入
-taoyuai_sdk_ota_set_license("ENT-A515C4CDA76FB14D", "sk-h4D7nmSpiPn93bnV1mo6vOljVo3PwVi1");
+taoyuai_sdk_ota_set_license("ENT-*********", "sk-**************************");
 
 // 后续只更新密钥
 taoyuai_sdk_ota_set_license(NULL, "sk-新密钥");
@@ -618,7 +599,7 @@ bool taoyuai_sdk_ota_is_authorized(void);
 ```c
 int taoyuai_sdk_get_firmware_version(void);
 ```
-获取当前固件版本号（NVS 持久化的有效版本）。OTA 升级成功后自动更新。
+获取当前最终应用固件版本号。OTA 升级成功后会更新当前会话值，重启后以新固件传入的版本号为准。
 
 ```c
 esp_err_t taoyuai_sdk_ota_check_async(void);   // 异步检查更新（仅鉴权+比对，不下载）
@@ -627,7 +608,7 @@ esp_err_t taoyuai_sdk_ota_cancel(void);        // 请求取消当前 OTA 任务
 bool taoyuai_sdk_ota_is_busy(void);            // OTA 是否正在运行
 ```
 
-> **一般不需要主动调用**：开启 `CONFIG_TAOYUAI_SDK_OTA_AUTO_CHECK_ON_BOOT` 后，SDK 在网络就绪后自动执行完整鉴权+升级流程，用户只需监听 OTA 事件即可。
+> **一般不需要主动调用**：SDK 默认在网络就绪后自动执行完整鉴权和升级流程，用户只需监听 OTA 事件即可。
 
 ---
 
@@ -649,6 +630,7 @@ flash_data/
     ├── server_no.pcm      # 服务器断开
     ├── init.pcm           # 初始化完成
     ├── wakeup.pcm         # 唤醒提示音
+    ├── provisioning.pcm   # 配网模式提示音
     ├── shutdown.pcm       # 关机提示音
     └── mute_1.pcm         # 静音尾垫
 ```
@@ -690,7 +672,7 @@ SDK 使用 esp-sr 的 **vadnet1_medium** 模型进行语音活动检测。
 
 2. **4G 模式**：需要额外的 UART 硬件连接。默认使用 `UART_NUM_1` (TX=1, RX=2)。4G OTA 使用 HTTPS Range 分段下载并直接写入 ESP32 OTA 分区；固件服务器必须支持 Range 请求并返回 `206 Partial Content`。4G 下载比 Wi-Fi 更慢，3 MB 固件通常需要数分钟。
 
-3. **首次上电**：如果没有 BLE 绑定记录，设备会自动进入 BLE 配网模式，等待手机 App 配网。配网成功后自动保存 WiFi 凭据并跳过后续的 BLE 流程。
+3. **首次上电**：如果没有 BLE 绑定记录，设备会自动进入 BLE 配网模式，等待手机 App 配网。可通过 `taoyuai_sdk_is_ble_provisioning()` 检测蓝牙是否正在广播，若为 `true` 说明设备未绑定，可播放配网提示音引导用户操作。配网成功后自动保存 WiFi 凭据并跳过后续的 BLE 流程。
 
 4. **版本号管理**：每次发布新固件时，需要递增 `FIRMWARE_VERSION_CODE` 并在淘鱼后台填写对应的版本号。设备端的版本号持久化在 NVS 中，OTA 升级成功后自动更新，天然防止降级。
 
