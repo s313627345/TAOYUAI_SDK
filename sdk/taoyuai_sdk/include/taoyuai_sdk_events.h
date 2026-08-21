@@ -19,11 +19,7 @@ typedef enum {
     TAOYUAI_EVENT_AFE_READY,                // AFE 已就绪
     TAOYUAI_EVENT_AFE_FAILED,               // AFE 启动失败（回退到常开监听）
 
-    // ===== 语音事件 =====
-    TAOYUAI_EVENT_WAKE_WORD_DETECTED,       // 唤醒词命中
-    TAOYUAI_EVENT_LISTENING_STARTED,        // 进入监听状态
-    TAOYUAI_EVENT_LISTENING_TIMEOUT,        // 唤醒后等待说话超时
-    TAOYUAI_EVENT_SPEECH_DETECTED,          // 检测到人声
+    // ===== 语音事件（自由对话） =====
     TAOYUAI_EVENT_SPEECH_ENDED,             // 语音结束（VAD确认静音）
 
     // ===== 对话事件 =====

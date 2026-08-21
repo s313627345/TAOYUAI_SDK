@@ -28,11 +28,31 @@ typedef struct {
 } taoyuai_sdk_spk_pins_t;
 
 /**
+ * @brief ES7210+ES8311+NS4150B AEC CODEC 音频模块引脚配置
+ *
+ * 模块为单 I2S 端口全双工：TX std 驱动 ES8311 DAC，RX TDM 4 通道驱动
+ * ES7210 ADC，共享 MCLK/BCK/WS。ES7210 的 MIC2 通道为 DAC 输出硬件回踩，
+ * 用作 AFE 的 R 参考。
+ */
+typedef struct {
+    int pin_sda;        // I2C SDA             (默认 GPIO_NUM_1)
+    int pin_scl;        // I2C SCL             (默认 GPIO_NUM_2)
+    int pin_mclk;       // 主时钟，共享         (默认 GPIO_NUM_15)
+    int pin_bclk;       // 位时钟，共享         (默认 GPIO_NUM_14)
+    int pin_ws;         // 声道选择，共享       (默认 GPIO_NUM_13)
+    int pin_din;        // ES7210 SDOUT → ESP RX (默认 GPIO_NUM_12)
+    int pin_dout;       // ESP TX → ES8311 SDIN (默认 GPIO_NUM_16)
+    int pin_en;         // NS4150B 功放使能高电平 (默认 GPIO_NUM_17)
+    uint8_t es8311_addr;  // ES8311 I2C 8-bit 地址 (默认 0x30)
+    uint8_t es7210_addr;  // ES7210 I2C 8-bit 地址 (默认 0x82，模块 AD0 拉高)
+} taoyuai_sdk_codec_pins_t;
+
+/**
  * @brief 4G引脚配置
  */
 typedef struct {
-    int tx_4g;        // MAX98357 LRC  (默认 GPIO_NUM_1)
-    int rx_4g;        // MAX98357 BCLK (默认 GPIO_NUM_2)
+    int tx_4g;        // 4G模组 TX → 模组 RX (默认 GPIO_NUM_40)
+    int rx_4g;        // 4G模组 RX ← 模组 TX (默认 GPIO_NUM_41)
 } taoyuai_sdk_4g_pins_t;
 
 /**
@@ -56,6 +76,9 @@ typedef struct {
     taoyuai_sdk_mic_pins_t  mic_pins;
     taoyuai_sdk_spk_pins_t  spk_pins;
     taoyuai_sdk_4g_pins_t   pins_4g;
+    taoyuai_sdk_codec_pins_t codec_pins;      // ES7210+ES8311+NS4150B 模块
+    /** 仅初始化 CODEC 与 LittleFS PCM 播放器；跳过 Wi-Fi、BLE、4G、AFE 与云端任务。 */
+    bool                    audio_diagnostic_only;
     int                     default_volume;   // 初始音量 0-100，默认 30
 
     /**
@@ -85,10 +108,11 @@ typedef struct {
 /**
  * @brief 获取默认配置
  *
- * 用户可在此宏基础上覆盖特定引脚。
+ * 用户可在此宏基础上覆盖任意配置字段（引脚、音量、日志等级、许可证或版本号）。
  * 默认值：
  *   - mic:  WS=6, SCK=5, SD=4  (INMP441)
  *   - spk:  LRC=16, BCLK=15, DIN=7 (MAX98357)
+ *   - codec: SDA=1, SCL=2, MCLK=15, BCLK=14, WS=13, DIN=16, DOUT=12, EN=17
  *   - default_volume: 30
  *
  * 所有默认值来自 menuconfig。NVS 中已有许可证时优先使用 NVS 值。
@@ -108,6 +132,19 @@ typedef struct {
         .tx_4g = CONFIG_TAOYUAI_SDK_4G_TX_GPIO,                           \
         .rx_4g = CONFIG_TAOYUAI_SDK_4G_RX_GPIO,                           \
     },                                                                     \
+    .codec_pins     = {                                                   \
+        .pin_sda = CONFIG_TAOYUAI_SDK_CODEC_SDA_GPIO,                     \
+        .pin_scl = CONFIG_TAOYUAI_SDK_CODEC_SCL_GPIO,                     \
+        .pin_mclk = CONFIG_TAOYUAI_SDK_CODEC_MCLK_GPIO,                   \
+        .pin_bclk = CONFIG_TAOYUAI_SDK_CODEC_BCLK_GPIO,                   \
+        .pin_ws = CONFIG_TAOYUAI_SDK_CODEC_WS_GPIO,                       \
+        .pin_din = CONFIG_TAOYUAI_SDK_CODEC_DIN_GPIO,                     \
+        .pin_dout = CONFIG_TAOYUAI_SDK_CODEC_DOUT_GPIO,                   \
+        .pin_en = CONFIG_TAOYUAI_SDK_CODEC_EN_GPIO,                       \
+        .es8311_addr = CONFIG_TAOYUAI_SDK_ES8311_ADDR,                    \
+        .es7210_addr = CONFIG_TAOYUAI_SDK_ES7210_ADDR,                    \
+    },                                                                     \
+    .audio_diagnostic_only = false,                                        \
     .default_volume = CONFIG_TAOYUAI_SDK_DEFAULT_VOLUME,                 \
     .log_level      = CONFIG_TAOYUAI_SDK_LOG_LEVEL,                    \
     .license_serial = CONFIG_TAOYUAI_SDK_LICENSE_SERIAL[0] ?            \

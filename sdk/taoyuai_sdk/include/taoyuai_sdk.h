@@ -326,6 +326,31 @@ esp_err_t taoyuai_sdk_ota_cancel(void);
  */
 bool taoyuai_sdk_ota_is_busy(void);
 
+// ============================================================
+//  MQTT 状态上报（设备在线/离线）
+// ============================================================
+
+/**
+ * @brief 安全关闭 MQTT 状态上报
+ *
+ * 发送 "offline" 报文后断开连接。调用时机：
+ *   - 应用层待机超时即将调用 esp_restart() 前
+ *   - 其他需要主动上报离线的场景
+ *
+ * 支持 Wi-Fi（ESP-MQTT）和 4G（ML307 内置 MQTT）。SDK 内部已在 OTA
+ * 重启、清除配网、网络模式切换等路径自动调用此函数，
+ * 应用层通常只需在自定义重启前调用。
+ */
+void taoyuai_sdk_stop_mqtt(void);
+
+/**
+ * @brief 查询 MQTT 状态上报连接是否已建立。
+ *
+ * Wi-Fi 模式以 ESP-MQTT 连接事件为准；4G 模式以 ML307 的
+ * +MQTTURC: "conn",0,0 为准。
+ */
+bool taoyuai_sdk_is_mqtt_connected(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -32,13 +32,67 @@ menu "TaoYuAI Voice SDK Configuration"
 
     config TAOYUAI_SDK_4G_TX_GPIO
         int "4G UART TX GPIO"
-        default 1
+        default 40
         range 1 48
 
     config TAOYUAI_SDK_4G_RX_GPIO
         int "4G UART RX GPIO"
+        default 41
+        range 1 48
+
+    config TAOYUAI_SDK_CODEC_SDA_GPIO
+        int "Codec module I2C SDA GPIO"
+        default 1
+        range 1 48
+
+    config TAOYUAI_SDK_CODEC_SCL_GPIO
+        int "Codec module I2C SCL GPIO"
         default 2
         range 1 48
+
+    config TAOYUAI_SDK_CODEC_MCLK_GPIO
+        int "Codec module MCLK GPIO"
+        default 15
+        range 1 48
+
+    config TAOYUAI_SDK_CODEC_BCLK_GPIO
+        int "Codec module BCLK GPIO"
+        default 14
+        range 1 48
+
+    config TAOYUAI_SDK_CODEC_WS_GPIO
+        int "Codec module WS GPIO"
+        default 13
+        range 1 48
+
+    config TAOYUAI_SDK_CODEC_DIN_GPIO
+        int "Codec module DIN GPIO (ES7210 SDOUT -> ESP RX)"
+        default 12
+        range 1 48
+
+    config TAOYUAI_SDK_CODEC_DOUT_GPIO
+        int "Codec module DOUT GPIO (ESP TX -> ES8311 SDIN)"
+        default 16
+        range 1 48
+
+    config TAOYUAI_SDK_CODEC_EN_GPIO
+        int "Codec module PA enable GPIO"
+        default 17
+        range 1 48
+
+    config TAOYUAI_SDK_ES8311_ADDR
+        int "ES8311 I2C address (8-bit, decimal)"
+        default 48
+        range 0 255
+        help
+            0x30 in decimal.
+
+    config TAOYUAI_SDK_ES7210_ADDR
+        int "ES7210 I2C address (8-bit, decimal)"
+        default 130
+        range 0 255
+        help
+            0x82 in decimal (module AD0 pulled high).
 
     config TAOYUAI_SDK_DEFAULT_VOLUME
         int "Default volume"

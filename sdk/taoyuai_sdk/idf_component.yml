@@ -19,9 +19,12 @@ dependencies:
   espressif/cjson:
     version: ^1.7.19
     public: true
+  espressif/esp_codec_dev:
+    version: ~1.5.4
+    public: true
   espressif/esp-sr:
     version: '*'
     public: true
-  joltwallet/littlefs:     
-    version: '*'
+  joltwallet/littlefs:
+    version: ~=1.16.0
     public: true
